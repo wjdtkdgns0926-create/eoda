@@ -39,10 +39,7 @@
 
     create: function (name, design) {
       const now = new Date().toISOString();
-      const t = E.normalizeTemplate({
-        id: E.uuid(), name: name, ratio: design.ratio, background: design.background,
-        layers: E.clone(design.layers), createdAt: now, updatedAt: now
-      });
+      const t = E.normalizeTemplate(Object.assign({ id: E.uuid(), name: name, createdAt: now, updatedAt: now }, E.designOf(design)));
       const errs = E.validateTemplate(t);
       if (errs.length) throw new Error(errs[0]);
       persist(list.concat([t]));

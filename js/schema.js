@@ -5,6 +5,7 @@
 (function (E) {
   'use strict';
 
+  const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
   const num = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
   const str = (v, min, max) => typeof v === 'string' && v.length >= min && v.length <= max;
 
@@ -43,7 +44,7 @@
       if (!rules[k](L[k])) errs.push(p + '.' + k + ': 값이 올바르지 않아요 (' + JSON.stringify(L[k]).slice(0, 40) + ').');
     }
     const opt = {
-      fontFamily: (v) => typeof v === 'string' && v in E.FONTS,
+      fontFamily: (v) => own(E.FONTS, v),
       fontWeight: (v) => num(v, 100, 900),
       lineHeight: (v) => num(v, 0.8, 3),
       rotation: (v) => num(v, -180, 180),
@@ -59,12 +60,34 @@
     checkOptObj(L, 'box', p, errs, { enabled: bool, color: color, opacity: (v) => num(v, 0, 1), padding: (v) => num(v, 0, 0.1), radius: (v) => num(v, 0, 0.1) });
   }
 
+  function validateStickerLayer(L, p, errs) {
+    const rules = {
+      char: (v) => typeof v === 'string' && v.length >= 1 && v.length <= 16 && v.trim() !== '' && E.graphemes(v).length <= 3,
+      x: (v) => num(v, 0, 1),
+      y: (v) => num(v, 0, 1),
+      size: (v) => num(v, 0.02, 0.6)
+    };
+    for (const k in rules) {
+      if (!need(L, k, p, errs)) continue;
+      if (!rules[k](L[k])) errs.push(p + '.' + k + ': 값이 올바르지 않아요 (' + JSON.stringify(L[k]).slice(0, 40) + ').');
+    }
+    if ('rotation' in L && !num(L.rotation, -180, 180)) errs.push(p + '.rotation: 값이 올바르지 않아요.');
+    if ('hidden' in L && typeof L.hidden !== 'boolean') errs.push(p + '.hidden: 값이 올바르지 않아요.');
+  }
+
   function validateTemplate(t, p, errs) {
     if (!E.isObj(t)) { errs.push(p + ': 템플릿은 객체여야 해요.'); return; }
     if (need(t, 'id', p, errs) && !str(t.id, 1, LIMITS.id)) errs.push(p + '.id: 1~' + LIMITS.id + '자 문자열이어야 해요.');
     if (need(t, 'name', p, errs) && !(str(t.name, 1, LIMITS.name) && t.name.trim() !== '')) errs.push(p + '.name: 1~' + LIMITS.name + '자 이름이어야 해요.');
-    if (need(t, 'ratio', p, errs) && !(t.ratio in E.RATIOS)) errs.push(p + '.ratio: 1:1, 4:5, 9:16 중 하나여야 해요.');
+    if (need(t, 'ratio', p, errs) && !own(E.RATIOS, t.ratio)) errs.push(p + '.ratio: 1:1, 4:5, 9:16 중 하나여야 해요.');
     if ('background' in t && !(typeof t.background === 'string' && E.HEX.test(t.background))) errs.push(p + '.background: #RRGGBB 색상이어야 해요.');
+    checkOptObj(t, 'adjust', p, errs, {
+      brightness: (v) => num(v, -1, 1), contrast: (v) => num(v, -1, 1),
+      saturation: (v) => num(v, -1, 1), grayscale: (v) => typeof v === 'boolean'
+    });
+    checkOptObj(t, 'overlay', p, errs, {
+      type: (v) => E.OVERLAYS.includes(v), color: (v) => typeof v === 'string' && E.HEX.test(v), opacity: (v) => num(v, 0, 1)
+    });
     if (!need(t, 'layers', p, errs)) return;
     if (!Array.isArray(t.layers)) { errs.push(p + '.layers: 배열이어야 해요.'); return; }
     if (t.layers.length > LIMITS.layers) errs.push(p + '.layers: 레이어는 최대 ' + LIMITS.layers + '개예요.');
@@ -79,6 +102,7 @@
       }
       if (!need(L, 'type', lp, errs)) return;
       if (L.type === 'text') validateTextLayer(L, lp, errs);
+      else if (L.type === 'sticker') validateStickerLayer(L, lp, errs);
       else errs.push(lp + '.type: 지원하지 않는 레이어 종류예요 (' + String(L.type).slice(0, 20) + ').');
     });
   }
@@ -111,6 +135,13 @@
 
   /* ---------- 정리(알려진 항목만 복사, 빠진 선택 항목은 기본값) ---------- */
   E.normalizeLayer = function (L) {
+    if (L.type === 'sticker') {
+      return {
+        id: L.id, type: 'sticker', char: L.char, x: L.x, y: L.y, size: L.size,
+        rotation: 'rotation' in L ? L.rotation : 0,
+        hidden: 'hidden' in L ? L.hidden : false
+      };
+    }
     const d = E.createTextLayer();
     const out = {
       id: L.id, type: 'text', content: L.content, x: L.x, y: L.y, width: L.width,
@@ -134,6 +165,8 @@
       name: t.name.trim(),
       ratio: t.ratio,
       background: t.background || '#1c1c1f',
+      adjust: t.adjust ? { brightness: t.adjust.brightness, contrast: t.adjust.contrast, saturation: t.adjust.saturation, grayscale: t.adjust.grayscale } : E.defaultAdjust(),
+      overlay: t.overlay ? { type: t.overlay.type, color: t.overlay.color, opacity: t.overlay.opacity } : E.defaultOverlay(),
       layers: t.layers.map(E.normalizeLayer),
       createdAt: typeof t.createdAt === 'string' ? t.createdAt : now,
       updatedAt: typeof t.updatedAt === 'string' ? t.updatedAt : now

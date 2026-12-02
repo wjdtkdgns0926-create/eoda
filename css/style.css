@@ -246,3 +246,52 @@ fieldset:disabled { opacity: .45; }
   #canvas { max-height: 62vh; }
   .panel { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
 }
+
+/* ---------- 2차: 스티커, 보정, 자르기 ---------- */
+button.tiny { padding: 2px 8px; font-size: 12px; }
+.check-field { justify-content: flex-end; }
+.emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.emoji-grid button {
+  padding: 4px 0; font-size: 20px; line-height: 1.3;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  background: var(--surface); border-color: transparent;
+}
+.emoji-grid button[aria-checked="true"] { border-color: var(--accent); background: var(--surface-2); }
+.layer-item .kind.emoji { background: transparent; font-size: 16px; font-weight: 400; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+
+.crop-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 10px; margin-bottom: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  max-width: 100%;
+}
+.crop-bar[hidden] { display: none; }
+.crop-bar .seg-row { flex: none; }
+.crop-bar .spacer { flex: 1; }
+kbd { font: inherit; font-size: 11px; opacity: .7; margin-left: 4px; }
+.crop-box {
+  position: absolute; cursor: move; touch-action: none;
+  outline: 2px solid #fff;
+  box-shadow: 0 0 0 9999px rgba(10,10,12,.62);
+}
+.crop-box[hidden] { display: none; }
+.crop-box .grid3 {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(to right, transparent calc(33.33% - .5px), rgba(255,255,255,.45) calc(33.33% - .5px), rgba(255,255,255,.45) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255,255,255,.45) calc(66.66% - .5px), rgba(255,255,255,.45) calc(66.66% + .5px), transparent calc(66.66% + .5px)),
+    linear-gradient(to bottom, transparent calc(33.33% - .5px), rgba(255,255,255,.45) calc(33.33% - .5px), rgba(255,255,255,.45) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255,255,255,.45) calc(66.66% - .5px), rgba(255,255,255,.45) calc(66.66% + .5px), transparent calc(66.66% + .5px));
+}
+.crop-box .h {
+  position: absolute; width: 16px; height: 16px; background: #fff;
+  border: 2px solid var(--accent); border-radius: 3px; z-index: 1;
+}
+.crop-box .h.nw { left: -3px; top: -3px; cursor: nwse-resize; }
+.crop-box .h.ne { right: -3px; top: -3px; cursor: nesw-resize; }
+.crop-box .h.sw { left: -3px; bottom: -3px; cursor: nesw-resize; }
+.crop-box .h.se { right: -3px; bottom: -3px; cursor: nwse-resize; }
+body.is-cropping .canvas-wrap { overflow: hidden; }
+body.is-cropping .layers,
+body.is-cropping .panel,
+body.is-cropping .ratio-group,
+body.is-cropping .download { opacity: .4; pointer-events: none; }
+body.is-cropping #canvas { max-height: calc(100vh - 61px - 130px); }

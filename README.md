@@ -27,6 +27,18 @@
 - 글자 굵기 4단계, 줄간격
 - 선택 테두리와 안내선은 화면에만 보이고 저장 파일에는 들어가지 않습니다.
 
+### 2차 추가
+- 이미지 보정: 밝기 · 대비 · 채도 · 흑백. 브라우저마다 다른 `ctx.filter` 대신 픽셀을 직접 계산해 어느 브라우저에서나 같은 결과가 나옵니다.
+- 그라데이션 오버레이: 아래쪽 · 위쪽 어둡게, 전체 덮기 (색 · 진하기)
+- 이모지 스티커 레이어: 기본 24종 + 직접 입력(1~3자), 크기 · 위치, 캔버스에서 끌어 옮기기
+  - 스티커 모양은 기기의 이모지 글꼴을 따릅니다. 같은 기기에서는 미리보기와 저장 파일이 같습니다.
+- 글꼴 3종: 프리텐다드(본문, 굵기 조절 가능), 검은고딕(굵은 제목), 나눔손글씨 펜(손글씨). 쓰일 때만 불러옵니다.
+  - 검은고딕에 없는 드문 글자는 프리텐다드로 대신 표시됩니다.
+- 자르기 도구 (비파괴): 원본은 그대로 두고 자를 영역만 기억합니다.
+  - 출력 비율 고정(기본) · 원본 비율 · 자유. 모서리 핸들로 크기 조절, 안쪽을 끌어 이동, Enter 적용 · Esc 취소
+  - 출력 비율 고정이면 비율을 바꿀 때 같은 중심으로 다시 맞춰집니다.
+  - 자르기 영역은 사진마다 다르므로 템플릿에는 저장하지 않습니다. 보정 · 오버레이 · 글꼴 · 스티커는 템플릿에 저장됩니다.
+
 ## 설계 원칙
 
 | 원칙 | 이유 |
@@ -40,7 +52,7 @@
 ## 로컬에서 열기
 
 `index.html`을 더블클릭해서 브라우저로 열면 됩니다.
-파일로 열 때는 브라우저가 글꼴 파일 요청을 막기 때문에, 같은 글꼴을 담은 `js/font-embed.js`를 대신 읽습니다.
+파일로 열 때는 브라우저가 글꼴 파일 요청을 막기 때문에, 같은 글꼴을 담은 `js/font-embed-*.js`를 대신 읽습니다.
 글꼴 파일을 바꿨다면 `python3 tools/build_font_embed.py`로 다시 생성하세요.
 
 ## 검사용 샘플
@@ -57,17 +69,24 @@
 index.html
 css/style.css
 js/util.js         공용 함수, 알림
-js/fonts.js        글꼴 등록
-js/model.js        비율, 기본 레이어
+js/model.js        비율, 글꼴 목록, 기본 레이어
+js/fonts.js        글꼴 불러오기 (필요할 때만)
+js/filters.js      밝기·대비·채도·흑백
 js/textLayout.js   줄바꿈
 js/imageLoader.js  형식 판별, 디코딩
 js/render.js       단일 렌더 함수
 js/schema.js       템플릿 검증·정리
 js/templates.js    템플릿 저장소
+js/crop.js         자르기 도구
 js/app.js          화면 연결
-fonts/             Pretendard (SIL OFL 1.1)
+js/font-embed-*.js 파일로 열 때 쓰는 글꼴 (자동 생성)
+fonts/             글꼴과 라이선스
 ```
 
 ## 라이선스
 
-- 글꼴: [Pretendard](https://github.com/orioncactus/pretendard), SIL Open Font License 1.1 (`fonts/Pretendard-LICENSE.txt`)
+모든 글꼴은 SIL Open Font License 1.1입니다.
+
+- [Pretendard](https://github.com/orioncactus/pretendard) (`fonts/Pretendard-LICENSE.txt`)
+- [Black Han Sans](https://github.com/zesstype/Black-Han-Sans) (`fonts/BlackHanSans-OFL.txt`)
+- Nanum Pen Script, NAVER (`fonts/NanumPenScript-OFL.txt`)
