@@ -2,13 +2,16 @@
  * 미리보기와 다운로드는 같은 캔버스, 같은 함수, 같은 출력 해상도를 쓴다.
  * 화면에서는 CSS로 축소해서 보여줄 뿐이라 두 결과가 어긋날 수 없다.
  * 모든 위치·크기는 0~1 비율 값이라 비율을 바꿔도 레이아웃이 유지된다.
+ *
+ * 레이어마다 돌려주는 배치 정보(info):
+ *   cx, cy  중심(캔버스 px) · rot 회전(도) · local 회전 전 중심 기준 상자 · bounds 회전 후 화면상 외곽 상자
+ *   선택 테두리, 끌기·회전 판정, 넘침 경고에 쓴다.
  */
 (function (E) {
   'use strict';
 
   E.fontString = function (L, px) {
-    const f = E.FONTS[L.fontFamily] || E.FONTS.Pretendard;
-    return (L.fontWeight || 700) + ' ' + px.toFixed(2) + 'px ' + f.css;
+    return (L.fontWeight || 700) + ' ' + px.toFixed(2) + 'px ' + E.fontCss(L.fontFamily);
   };
 
   /* 자르기 영역(0~1)을 원본 픽셀 영역으로. 없으면 원본 전체 */
@@ -17,13 +20,13 @@
     return { sx: crop.x * img.width, sy: crop.y * img.height, sw: crop.w * img.width, sh: crop.h * img.height };
   };
 
-  /* 이미지 레이어: 자르기 → 출력 크기에 맞춰 채우기 → 필터.
+  /* 배경 이미지: 자르기 → 출력 크기에 맞춰 채우기 → 보정.
    * 결과를 캐시해 두어, 문구만 바꿀 때는 픽셀 연산을 다시 하지 않는다. */
   const imgCache = { key: '', canvas: null };
-  function imageLayer(state, W, H) {
+  function backgroundLayer(state, W, H) {
     const img = state.image;
     const adj = state.design.adjust || E.defaultAdjust();
-    const key = [img.url, W, H, JSON.stringify(state.crop || null), JSON.stringify(adj)].join('|');
+    const key = [img.id, W, H, JSON.stringify(state.crop || null), JSON.stringify(adj)].join('|');
     if (imgCache.key === key && imgCache.canvas) return imgCache.canvas;
     const oc = imgCache.canvas || document.createElement('canvas');
     oc.width = W; oc.height = H;
@@ -66,30 +69,34 @@
     ctx.restore();
   }
 
-  function drawStickerLayer(ctx, L, W, H) {
-    const px = L.size * W;
-    ctx.font = px.toFixed(2) + 'px ' + E.EMOJI_CSS;
-    const m = ctx.measureText(L.char);
-    const w = Math.max(m.width, px * 0.5);
-    const h = px * 1.15;
-    const cx = L.x * W, cy = L.y * H;
-    if (!L.hidden) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      if (L.rotation) ctx.rotate(L.rotation * Math.PI / 180);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#000000';
-      ctx.fillText(L.char, 0, 0);
-      ctx.restore();
+  /* ---------- 배치 정보 ---------- */
+  function makeInfo(L, cx, cy, local, W, H, extra) {
+    const rot = L.rotation || 0;
+    const t = rot * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+    const xs = [], ys = [];
+    for (const [lx, ly] of [[local.l, local.t], [local.r, local.t], [local.r, local.b], [local.l, local.b]]) {
+      xs.push(cx + lx * c - ly * s);
+      ys.push(cy + lx * s + ly * c);
     }
-    const bounds = { left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2 };
-    const overflow = bounds.left < 0 || bounds.right > W || bounds.top < 0 || bounds.bottom > H;
-    return { id: L.id, lines: [L.char], lineCount: 1, bounds: bounds, overflow: overflow, empty: false };
+    const bounds = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+    return Object.assign({
+      id: L.id, type: L.type, cx: cx, cy: cy, rot: rot, local: local, bounds: bounds,
+      overflow: bounds.left < -0.5 || bounds.top < -0.5 || bounds.right > W + 0.5 || bounds.bottom > H + 0.5,
+      empty: false, lineCount: 1, lines: []
+    }, extra || {});
   }
 
+  /* 회전·불투명도를 적용한 레이어 좌표계로 들어간다 */
+  function enter(ctx, L, cx, cy) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (L.rotation) ctx.rotate(L.rotation * Math.PI / 180);
+    ctx.globalAlpha = typeof L.opacity === 'number' ? L.opacity : 1;
+  }
+
+  /* ---------- 문구 ---------- */
   function drawTextLayer(ctx, L, W, H) {
-    if (L.fontFamily && !E.isFontLoaded(L.fontFamily)) E.loadFont(L.fontFamily); // 다 불러오면 다시 그린다
+    if (L.fontFamily && E.isBuiltinFont(L.fontFamily) && !E.isFontLoaded(L.fontFamily)) E.loadFont(L.fontFamily); // 다 불러오면 다시 그린다
     const px = L.fontSize * W;
     const boxW = L.width * W;
     ctx.font = E.fontString(L, px);
@@ -110,13 +117,10 @@
     const boxRect = bx ? { x: textLeft - pad, y: -totalH / 2 - pad, w: widest + pad * 2, h: totalH + pad * 2 } : null;
 
     if (!isEmpty && !L.hidden) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      if (L.rotation) ctx.rotate(L.rotation * Math.PI / 180);
-
+      enter(ctx, L, cx, cy);
       if (boxRect) {
         ctx.save();
-        ctx.globalAlpha = bx.opacity;
+        ctx.globalAlpha *= bx.opacity;
         ctx.fillStyle = bx.color;
         roundRect(ctx, boxRect.x, boxRect.y, boxRect.w, boxRect.h, Math.min(bx.radius * W, boxRect.h / 2, boxRect.w / 2));
         ctx.fill();
@@ -153,14 +157,14 @@
       ctx.restore();
     }
 
-    // bounds: 글상자(+배경 박스) 영역. 선택 테두리·끌기 판정에 쓴다
     const left = Math.min(-boxW / 2, boxRect ? boxRect.x : Infinity);
     const right = Math.max(boxW / 2, boxRect ? boxRect.x + boxRect.w : -Infinity);
     const half = totalH / 2 + pad;
-    const bounds = { left: cx + left, right: cx + right, top: cy - half, bottom: cy + half };
-    const textB = { left: cx - boxW / 2, right: cx + boxW / 2, top: cy - totalH / 2, bottom: cy + totalH / 2 };
-    const overflow = !isEmpty && (widest > boxW + 0.5 || textB.top < 0 || textB.bottom > H || textB.left < 0 || textB.right > W);
-    return { id: L.id, lines: lines, lineCount: lines.length, bounds: bounds, overflow: overflow, empty: isEmpty };
+    const info = makeInfo(L, cx, cy, { l: left, r: right, t: -half, b: half }, W, H, { lines: lines, lineCount: lines.length, empty: isEmpty });
+    // 넘침: 글자가 글상자보다 넓거나, 글상자가 화면 밖으로 나갈 때
+    const textInfo = makeInfo(L, cx, cy, { l: -boxW / 2, r: boxW / 2, t: -totalH / 2, b: totalH / 2 }, W, H);
+    info.overflow = !isEmpty && (widest > boxW + 0.5 || textInfo.overflow);
+    return info;
   }
 
   function roundRect(ctx, x, y, w, h, r) {
@@ -178,7 +182,88 @@
     ctx.closePath();
   }
 
-  /* state = { design, image, crop } → 레이어별 배치 결과 목록 */
+  /* ---------- 스티커 ---------- */
+  function drawStickerLayer(ctx, L, W, H) {
+    const px = L.size * W;
+    ctx.font = px.toFixed(2) + 'px ' + E.EMOJI_CSS;
+    const m = ctx.measureText(L.char);
+    const w = Math.max(m.width, px * 0.5);
+    const h = px * 1.15;
+    const cx = L.x * W, cy = L.y * H;
+    if (!L.hidden) {
+      enter(ctx, L, cx, cy);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#000000';
+      ctx.fillText(L.char, 0, 0);
+      ctx.restore();
+    }
+    return makeInfo(L, cx, cy, { l: -w / 2, r: w / 2, t: -h / 2, b: h / 2 }, W, H, { lines: [L.char] });
+  }
+
+  /* ---------- 이미지 레이어 ---------- */
+  function drawImageLayer(ctx, L, W, H) {
+    const a = E.assets.get(L.assetId);
+    const w = L.width * W;
+    const h = a ? w * a.height / a.width : w * 0.75;
+    const cx = L.x * W, cy = L.y * H;
+    if (a && !L.hidden) {
+      enter(ctx, L, cx, cy);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(a.el, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+    return makeInfo(L, cx, cy, { l: -w / 2, r: w / 2, t: -h / 2, b: h / 2 }, W, H, { missing: !a });
+  }
+
+  /* ---------- 그리기 레이어 ----------
+   * 점 좌표는 레이어 중심 기준, 캔버스 폭(W)에 대한 비율. 그래서 비율을 바꿔도 그림이 찌그러지지 않는다. */
+  E.strokePath = function (ctx, pts, W) {
+    ctx.beginPath();
+    if (pts.length === 1) {
+      ctx.moveTo(pts[0][0] * W, pts[0][1] * W);
+      ctx.lineTo(pts[0][0] * W + 0.01, pts[0][1] * W);
+      return;
+    }
+    ctx.moveTo(pts[0][0] * W, pts[0][1] * W);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+      ctx.quadraticCurveTo(pts[i][0] * W, pts[i][1] * W, mx * W, my * W);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last[0] * W, last[1] * W);
+  };
+
+  function drawDrawingLayer(ctx, L, W, H) {
+    const cx = L.x * W, cy = L.y * H;
+    let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+    for (const s of L.strokes) {
+      const hw = s.width / 2;
+      for (const p of s.points) {
+        l = Math.min(l, p[0] - hw); r = Math.max(r, p[0] + hw);
+        t = Math.min(t, p[1] - hw); b = Math.max(b, p[1] + hw);
+      }
+    }
+    const empty = !isFinite(l);
+    if (!empty && !L.hidden) {
+      enter(ctx, L, cx, cy);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const s of L.strokes) {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.width * W;
+        E.strokePath(ctx, s.points, W);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    const local = empty ? { l: -20, r: 20, t: -20, b: 20 } : { l: l * W, r: r * W, t: t * W, b: b * W };
+    return makeInfo(L, cx, cy, local, W, H, { empty: empty });
+  }
+
+  const DRAW = { text: drawTextLayer, sticker: drawStickerLayer, image: drawImageLayer, drawing: drawDrawingLayer };
+
+  /* state = { design, image, crop } → 레이어별 배치 정보 목록 */
   E.render = function (canvas, state) {
     const R = E.RATIOS[state.design.ratio] || E.RATIOS['4:5'];
     if (canvas.width !== R.w) canvas.width = R.w;
@@ -191,19 +276,19 @@
     ctx.globalAlpha = 1;
     ctx.fillStyle = state.design.background || '#000000';
     ctx.fillRect(0, 0, W, H);
-    if (state.image) ctx.drawImage(imageLayer(state, W, H), 0, 0);
+    if (state.image) ctx.drawImage(backgroundLayer(state, W, H), 0, 0);
     drawOverlay(ctx, W, H, state.design.overlay);
     ctx.restore();
 
     const info = [];
     for (const L of state.design.layers) {
-      if (L.type === 'text') info.push(drawTextLayer(ctx, L, W, H));
-      else if (L.type === 'sticker') info.push(drawStickerLayer(ctx, L, W, H));
+      const fn = DRAW[L.type];
+      if (fn) info.push(fn(ctx, L, W, H));
     }
     return info;
   };
 
-  /* 자르기 화면: 원본 전체를 긴 변 1080px로 보여준다 (필터·문구 없이) */
+  /* 자르기 화면: 원본 전체를 긴 변 1080px로 보여준다 (보정·문구 없이) */
   E.renderCropView = function (canvas, img) {
     const k = 1080 / Math.max(img.width, img.height);
     const cw = Math.max(1, Math.round(img.width * k));

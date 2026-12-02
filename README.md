@@ -39,6 +39,48 @@
   - 출력 비율 고정이면 비율을 바꿀 때 같은 중심으로 다시 맞춰집니다.
   - 자르기 영역은 사진마다 다르므로 템플릿에는 저장하지 않습니다. 보정 · 오버레이 · 글꼴 · 스티커는 템플릿에 저장됩니다.
 
+### 3차 추가
+- 되돌리기 · 다시 실행: 최대 25번 (Ctrl+Z / Ctrl+Shift+Z · Ctrl+Y, 상단 ↶ ↷ 버튼에 남은 횟수 표시)
+  - 조작이 0.35초 멈추거나 끌기 · 그리기 한 번이 끝나면 한 단계로 기록합니다. 슬라이더를 끄는 동안 단계가 쌓이지 않습니다.
+  - 레이어 추가 · 삭제, 템플릿 불러오기, 이미지 교체 · 빼기, 자르기, AI 배경 제거까지 모두 되돌릴 수 있습니다.
+- 회전: 슬라이더 또는 선택 테두리 위 동그란 손잡이를 끌기 (Shift: 15°씩, 0° · 90° 근처에서 자동 정렬)
+- 불투명도, 숨기기 · 보이기 (목록의 보임/숨김 버튼, H 키)
+- 레이어 순서: 맨 앞 · 앞 · 뒤 · 맨 뒤 (Ctrl+] · Ctrl+[ , Shift와 함께 맨 앞 · 맨 뒤)
+- 단축키: Delete 삭제, Ctrl+D 복제, 방향키 이동, P 펜, Esc 펜 · 자르기 끝내기 (왼쪽 "단축키"에서 전체 목록)
+
+### 추가 기능
+- 이미지 여러 장 합성: "+ 이미지"로 사진을 레이어로 올려 크기 · 위치 · 회전 · 불투명도 조절
+  - 배경 이미지가 있을 때 끌어다 놓으면 이미지 레이어로 추가됩니다.
+  - 이미지 레이어는 템플릿에 저장하지 않습니다. 템플릿을 불러와도 지금 올린 이미지 레이어는 유지됩니다.
+- 펜 그리기: 색 · 굵기, 마지막 획 지우기. 획은 그리기 레이어에 모이고 레이어째 옮기기 · 회전할 수 있습니다.
+  - 점 좌표를 캔버스 폭 기준으로 저장해 출력 비율을 바꿔도 그림이 찌그러지지 않습니다. 템플릿에 저장됩니다.
+- 내 컴퓨터 글꼴
+  - 크롬 · 엣지: "내 컴퓨터 글꼴…"에서 설치된 글꼴 목록을 불러와 고르기 (브라우저가 허락을 묻습니다)
+  - 모든 브라우저: 글꼴 이름 직접 입력(실제 설치 여부를 확인) 또는 글꼴 파일(.ttf .otf .woff .woff2) 열기
+  - 글꼴은 이 브라우저 안에서만 쓰고 어디에도 보내지 않습니다. 템플릿을 다른 기기에서 열면 없는 글꼴은 대체 글꼴로 보이고 안내가 나옵니다.
+  - 글꼴 이름은 글자 · 숫자 · 공백과 일부 기호만 허용해 템플릿 JSON으로 이상한 값이 들어오는 것을 막습니다.
+- AI 배경 제거 (기기 안에서): Google MediaPipe 대화형 분할을 브라우저에서 실행합니다. 로그인 · API 키 · 비용이 없고 사진이 밖으로 나가지 않습니다.
+  - 남길 대상을 클릭하고, 잘못 잡힌 곳은 "지울 곳"으로 클릭해 다듬습니다. 결과는 새 투명 이미지로 바뀌고 원본은 되돌리기로 복구됩니다.
+  - 엔진(wasm)은 `vendor/mediapipe`에 들어 있고, 모델 파일은 처음 쓸 때 Google 서버에서 받습니다.
+  - 파일을 더블클릭해서 연 경우(file://)에는 브라우저가 엔진 로딩을 막아 웹 주소에서만 동작합니다.
+- Google 계정으로 Gemini 쓰기 (선택): 아래 "Gemini 설정"을 한 사이트에서만 보입니다. 설정이 없으면 숨겨지고 나머지 기능은 모두 로그인 없이 동작합니다.
+  - Gemini 배경 제거, 지금 화면을 보고 문구 5개 추천
+  - 로그인한 사용자의 접근 토큰과 사용자가 입력한 본인 Google Cloud 프로젝트 ID(`x-goog-user-project`)로 호출하므로 사용량 · 요금은 그 사용자 프로젝트에 잡힙니다. 이 사이트에는 서버도 API 키도 없습니다.
+  - 토큰은 메모리에만 두고 저장하지 않습니다. 이 기능을 쓸 때만 사진이 Google로 전송됩니다.
+
+## Gemini 설정 (사이트 운영자용, 선택)
+
+1. Google Cloud 콘솔에서 프로젝트를 만들고 **Generative Language API**를 켭니다.
+2. **OAuth 동의 화면**을 만들고(외부, 테스트 모드) 사용할 계정을 테스트 사용자로 추가합니다.
+3. **사용자 인증 정보 → OAuth 클라이언트 ID → 웹 애플리케이션**을 만들고, 승인된 JavaScript 원본에 `https://wjdtkdgns0926-create.github.io`를 넣습니다.
+4. 발급된 클라이언트 ID를 `js/config.js`의 `googleClientId`에 넣습니다. 클라이언트 ID는 공개용 식별자라 비밀값이 아닙니다.
+5. 사용자는 본인 프로젝트에서 Generative Language API를 켠 뒤, AI 카드에 프로젝트 ID를 입력하고 로그인합니다.
+
+알아 둘 점
+- Google의 앱 검증 전에는 로그인 화면에 "확인되지 않은 앱" 경고가 나오고, 테스트 사용자로 등록한 계정만 쓸 수 있습니다.
+- 모델 이름(`geminiTextModel`, `geminiImageModel`)은 `js/config.js`에서 바꿀 수 있습니다.
+- ChatGPT 계정 로그인은 OpenAI가 승인한 파트너 앱에서만 쓸 수 있어 넣지 않았습니다.
+
 ## 설계 원칙
 
 | 원칙 | 이유 |
@@ -78,7 +120,11 @@ js/render.js       단일 렌더 함수
 js/schema.js       템플릿 검증·정리
 js/templates.js    템플릿 저장소
 js/crop.js         자르기 도구
+js/history.js      되돌리기 / 다시 실행 (25단계)
+js/ai.js           AI 배경 제거 (MediaPipe), Google 로그인 + Gemini
+js/config.js       공개 설정 (Google 클라이언트 ID, 모델 이름)
 js/app.js          화면 연결
+vendor/mediapipe/  MediaPipe Tasks Vision 엔진 (Apache 2.0)
 js/font-embed-*.js 파일로 열 때 쓰는 글꼴 (자동 생성)
 fonts/             글꼴과 라이선스
 ```
@@ -90,3 +136,7 @@ fonts/             글꼴과 라이선스
 - [Pretendard](https://github.com/orioncactus/pretendard) (`fonts/Pretendard-LICENSE.txt`)
 - [Black Han Sans](https://github.com/zesstype/Black-Han-Sans) (`fonts/BlackHanSans-OFL.txt`)
 - Nanum Pen Script, NAVER (`fonts/NanumPenScript-OFL.txt`)
+
+라이브러리
+
+- MediaPipe Tasks Vision 1.2.3, Apache License 2.0 (`vendor/mediapipe/NOTICE.txt`)

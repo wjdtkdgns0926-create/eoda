@@ -18,6 +18,16 @@
     'Nanum Pen Script': { label: '나눔손글씨 펜 (손글씨)', key: 'nanumpen', file: 'fonts/NanumPenScript-Regular.woff2', weight: '100 900', variable: false, css: '"Nanum Pen Script", ' + FALLBACK }
   };
 
+  E.isBuiltinFont = (name) => typeof name === 'string' && Object.prototype.hasOwnProperty.call(E.FONTS, name);
+  /* 내 컴퓨터 글꼴 이름: 글자·숫자·공백·일부 기호만 (따옴표·세미콜론 등은 막아 CSS 주입 방지) */
+  E.SAFE_FONT_NAME = /^[\p{L}\p{N} _\-.()&+]{1,64}$/u;
+  E.isValidFontName = (name) => E.isBuiltinFont(name) || (typeof name === 'string' && name.trim() === name && E.SAFE_FONT_NAME.test(name));
+  E.fontCss = function (family) {
+    if (E.isBuiltinFont(family)) return E.FONTS[family].css;
+    if (E.isValidFontName(family)) return '"' + family + '", ' + FALLBACK;
+    return FALLBACK;
+  };
+
   E.EMOJI_CSS = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif';
   E.STICKERS = ['🔥', '✨', '🎉', '❤️', '😂', '😎', '🥹', '👍', '👀', '💯', '⭐', '🌸',
     '☕', '🍀', '🎵', '📌', '💡', '🚀', '🌈', '😭', '🙏', '💥', '⚡', '🐶'];
@@ -26,10 +36,24 @@
   E.WEIGHTS = [400, 600, 800, 900];
   E.OVERLAYS = ['none', 'bottom', 'top', 'full'];
   E.MAX_LAYERS = 30;
+  E.HISTORY_LIMIT = 25;
+
+  /* 불러온 이미지 보관소 (배경 이미지 + 이미지 레이어). 템플릿·JSON에는 들어가지 않는다 */
+  E.assets = new Map();
+  E.addAsset = function (a) {
+    a.id = a.id || E.uuid();
+    E.assets.set(a.id, a);
+    return a;
+  };
 
   /* 레이어 목록에 보일 짧은 이름 */
   E.layerLabel = function (L) {
     if (L.type === 'sticker') return '스티커 ' + L.char;
+    if (L.type === 'image') {
+      const a = E.assets.get(L.assetId);
+      return a ? a.name : '(없는 이미지)';
+    }
+    if (L.type === 'drawing') return '그림 ' + L.strokes.length + '획';
     const first = (L.content || '').split('\n').find((l) => l.trim() !== '');
     if (!first) return '(빈 문구)';
     const g = E.graphemes(first.trim());
@@ -51,6 +75,7 @@
       align: 'center',
       lineHeight: 1.3,
       rotation: 0,
+      opacity: 1,
       stroke: { enabled: false, color: '#000000', width: 0.006 },
       shadow: { enabled: true, color: '#000000', blur: 0.012, x: 0, y: 0.003 },
       box: { enabled: false, color: '#000000', opacity: 0.55, padding: 0.022, radius: 0.012 },
@@ -67,7 +92,35 @@
       y: 0.16,
       size: 0.14,
       rotation: 0,
+      opacity: 1,
       hidden: false
+    }, over || {});
+  };
+
+  E.createImageLayer = function (asset, over) {
+    return Object.assign({
+      id: E.uuid(),
+      type: 'image',
+      assetId: asset.id,
+      x: 0.5,
+      y: 0.5,
+      width: 0.45,
+      rotation: 0,
+      opacity: 1,
+      hidden: false
+    }, over || {});
+  };
+
+  E.createDrawingLayer = function (over) {
+    return Object.assign({
+      id: E.uuid(),
+      type: 'drawing',
+      x: 0.5,
+      y: 0.5,
+      rotation: 0,
+      opacity: 1,
+      hidden: false,
+      strokes: []
     }, over || {});
   };
 
@@ -84,7 +137,14 @@
     };
   };
 
-  /* 템플릿에 들어가는 디자인 부분만 깨끗하게 복사 (이미지·자르기 영역은 제외) */
+  /* 템플릿용: 이미지 레이어는 빼고 저장한다 (이미지는 저장하지 않는 원칙) */
+  E.templateDesignOf = function (src) {
+    const d = E.designOf(src);
+    d.layers = d.layers.filter((l) => l.type !== 'image');
+    return d;
+  };
+
+  /* 디자인 복사 (배경 이미지·자르기 영역은 디자인이 아니라 따로 관리) */
   E.designOf = function (src) {
     return {
       ratio: src.ratio,

@@ -60,11 +60,65 @@
     return !!jobs[family];
   };
 
-  /* 디자인에서 쓰는 글꼴을 모두 불러온다 */
+  /* 디자인에서 쓰는 기본 글꼴을 모두 불러온다 (내 컴퓨터 글꼴은 이미 설치돼 있으므로 건너뜀) */
   E.loadDesignFonts = function (design) {
     const fams = new Set(['Pretendard']);
-    for (const L of design.layers) if (L.type === 'text') fams.add(L.fontFamily || 'Pretendard');
+    for (const L of design.layers) if (L.type === 'text' && E.isBuiltinFont(L.fontFamily)) fams.add(L.fontFamily);
     return Promise.all(Array.from(fams, (f) => E.loadFont(f)));
+  };
+
+  /* ---------- 내 컴퓨터 글꼴 ----------
+   * 1) 크롬·엣지: Local Font Access API(queryLocalFonts)로 설치된 글꼴 목록을 가져온다 (사용자 허락 필요)
+   * 2) 모든 브라우저: 글꼴 이름을 직접 입력 → 실제로 설치돼 있는지 글자 폭을 비교해 확인
+   * 3) 모든 브라우저: 글꼴 파일(.ttf .otf .woff .woff2)을 열어 이번 세션에서 사용
+   * 글꼴 파일이나 목록은 어디에도 보내지 않고, 이 브라우저 안에서만 쓴다.
+   */
+  E.customFonts = new Map(); // 이름 → { source: 'local' | 'name' | 'file' }
+
+  E.canListLocalFonts = () => typeof window.queryLocalFonts === 'function';
+
+  E.listLocalFonts = async function () {
+    const fonts = await window.queryLocalFonts();
+    const fams = new Set();
+    for (const f of fonts) if (E.isValidFontName(f.family)) fams.add(f.family);
+    return Array.from(fams).sort((a, b) => a.localeCompare(b, 'ko'));
+  };
+
+  /* 설치 여부 확인: 서로 다른 두 대체 글꼴과 폭이 하나라도 다르면 그 글꼴이 실제로 쓰인 것 */
+  const probe = document.createElement('canvas').getContext('2d');
+  const SAMPLE = 'mmmmmmmmmmlli 가나다라마바 WwQq 1234';
+  E.isFontAvailable = function (name) {
+    if (E.isBuiltinFont(name)) return true;
+    if (!E.isValidFontName(name)) return false;
+    for (const base of ['monospace', 'serif']) {
+      probe.font = '40px ' + base;
+      const a = probe.measureText(SAMPLE).width;
+      probe.font = '40px "' + name + '", ' + base;
+      const b = probe.measureText(SAMPLE).width;
+      if (Math.abs(a - b) > 0.5) return true;
+    }
+    return false;
+  };
+
+  E.addCustomFont = function (name, source) {
+    if (!E.isValidFontName(name) || E.isBuiltinFont(name)) return false;
+    E.customFonts.set(name, { source: source });
+    return true;
+  };
+
+  /* 글꼴 파일 열기: 파일 이름을 글꼴 이름으로 쓴다 */
+  E.loadFontFile = async function (file) {
+    if (!/\.(ttf|otf|woff2?)$/i.test(file.name)) throw new Error('글꼴 파일(.ttf .otf .woff .woff2)만 열 수 있어요.');
+    if (file.size > 30 * 1024 * 1024) throw new Error('30MB를 넘는 글꼴 파일은 열 수 없어요.');
+    let name = file.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _\-.()&+]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 64);
+    if (!name) name = '내 글꼴';
+    if (E.isBuiltinFont(name)) name += ' (파일)';
+    const face = new FontFace(name, await file.arrayBuffer(), { weight: '100 900' });
+    await face.load();
+    document.fonts.add(face);
+    E.addCustomFont(name, 'file');
+    if (typeof E.onFontLoaded === 'function') E.onFontLoaded(name);
+    return name;
   };
 
   E.fontReady = E.loadFont('Pretendard');

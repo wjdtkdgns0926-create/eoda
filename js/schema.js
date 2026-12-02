@@ -10,7 +10,8 @@
   const str = (v, min, max) => typeof v === 'string' && v.length >= min && v.length <= max;
 
   const LIMITS = {
-    templates: 200, layers: 30, content: 2000, name: 60, id: 100
+    templates: 200, layers: 30, content: 2000, name: 60, id: 100,
+    strokes: 500, points: 20000
   };
   E.SCHEMA_LIMITS = LIMITS;
 
@@ -44,10 +45,11 @@
       if (!rules[k](L[k])) errs.push(p + '.' + k + ': 값이 올바르지 않아요 (' + JSON.stringify(L[k]).slice(0, 40) + ').');
     }
     const opt = {
-      fontFamily: (v) => own(E.FONTS, v),
+      fontFamily: (v) => E.isValidFontName(v),
       fontWeight: (v) => num(v, 100, 900),
       lineHeight: (v) => num(v, 0.8, 3),
       rotation: (v) => num(v, -180, 180),
+      opacity: (v) => num(v, 0, 1),
       hidden: (v) => typeof v === 'boolean'
     };
     for (const k in opt) {
@@ -71,8 +73,35 @@
       if (!need(L, k, p, errs)) continue;
       if (!rules[k](L[k])) errs.push(p + '.' + k + ': 값이 올바르지 않아요 (' + JSON.stringify(L[k]).slice(0, 40) + ').');
     }
+    commonOpt(L, p, errs);
+  }
+
+  function commonOpt(L, p, errs) {
     if ('rotation' in L && !num(L.rotation, -180, 180)) errs.push(p + '.rotation: 값이 올바르지 않아요.');
+    if ('opacity' in L && !num(L.opacity, 0, 1)) errs.push(p + '.opacity: 값이 올바르지 않아요.');
     if ('hidden' in L && typeof L.hidden !== 'boolean') errs.push(p + '.hidden: 값이 올바르지 않아요.');
+  }
+
+  function validateDrawingLayer(L, p, errs, count) {
+    for (const k of ['x', 'y']) {
+      if (need(L, k, p, errs) && !num(L[k], 0, 1)) errs.push(p + '.' + k + ': 값이 올바르지 않아요.');
+    }
+    commonOpt(L, p, errs);
+    if (!need(L, 'strokes', p, errs)) return;
+    if (!Array.isArray(L.strokes)) { errs.push(p + '.strokes: 배열이어야 해요.'); return; }
+    if (L.strokes.length > LIMITS.strokes) { errs.push(p + '.strokes: 획은 최대 ' + LIMITS.strokes + '개예요.'); return; }
+    L.strokes.forEach((st, i) => {
+      const sp = p + '.strokes[' + i + ']';
+      if (!E.isObj(st)) { errs.push(sp + ': 객체여야 해요.'); return; }
+      if (!(typeof st.color === 'string' && E.HEX.test(st.color))) errs.push(sp + '.color: #RRGGBB 색상이어야 해요.');
+      if (!num(st.width, 0.0005, 0.2)) errs.push(sp + '.width: 값이 올바르지 않아요.');
+      if (!Array.isArray(st.points) || st.points.length === 0) { errs.push(sp + '.points: 점이 1개 이상 있어야 해요.'); return; }
+      count.points += st.points.length;
+      if (count.points > LIMITS.points) { errs.push(sp + '.points: 전체 점은 최대 ' + LIMITS.points + '개예요.'); return; }
+      if (!st.points.every((pt) => Array.isArray(pt) && pt.length === 2 && num(pt[0], -3, 3) && num(pt[1], -3, 3))) {
+        errs.push(sp + '.points: [x, y] 숫자 쌍이어야 해요.');
+      }
+    });
   }
 
   function validateTemplate(t, p, errs) {
@@ -92,6 +121,7 @@
     if (!Array.isArray(t.layers)) { errs.push(p + '.layers: 배열이어야 해요.'); return; }
     if (t.layers.length > LIMITS.layers) errs.push(p + '.layers: 레이어는 최대 ' + LIMITS.layers + '개예요.');
     const seen = new Set();
+    const count = { points: 0 };
     t.layers.forEach((L, i) => {
       const lp = p + '.layers[' + i + ']';
       if (!E.isObj(L)) { errs.push(lp + ': 객체여야 해요.'); return; }
@@ -103,6 +133,8 @@
       if (!need(L, 'type', lp, errs)) return;
       if (L.type === 'text') validateTextLayer(L, lp, errs);
       else if (L.type === 'sticker') validateStickerLayer(L, lp, errs);
+      else if (L.type === 'drawing') validateDrawingLayer(L, lp, errs, count);
+      else if (L.type === 'image') errs.push(lp + '.type: 이미지 레이어는 템플릿에 넣을 수 없어요 (이미지는 저장하지 않아요).');
       else errs.push(lp + '.type: 지원하지 않는 레이어 종류예요 (' + String(L.type).slice(0, 20) + ').');
     });
   }
@@ -135,12 +167,22 @@
 
   /* ---------- 정리(알려진 항목만 복사, 빠진 선택 항목은 기본값) ---------- */
   E.normalizeLayer = function (L) {
+    const common = {
+      rotation: 'rotation' in L ? L.rotation : 0,
+      opacity: 'opacity' in L ? L.opacity : 1,
+      hidden: 'hidden' in L ? L.hidden : false
+    };
     if (L.type === 'sticker') {
-      return {
-        id: L.id, type: 'sticker', char: L.char, x: L.x, y: L.y, size: L.size,
-        rotation: 'rotation' in L ? L.rotation : 0,
-        hidden: 'hidden' in L ? L.hidden : false
-      };
+      return Object.assign({ id: L.id, type: 'sticker', char: L.char, x: L.x, y: L.y, size: L.size }, common);
+    }
+    if (L.type === 'drawing') {
+      return Object.assign({
+        id: L.id, type: 'drawing', x: L.x, y: L.y,
+        strokes: L.strokes.map((st) => ({ color: st.color, width: st.width, points: st.points.map((pt) => [pt[0], pt[1]]) }))
+      }, common);
+    }
+    if (L.type === 'image') {
+      return Object.assign({ id: L.id, type: 'image', assetId: L.assetId, x: L.x, y: L.y, width: L.width }, common);
     }
     const d = E.createTextLayer();
     const out = {
@@ -149,8 +191,9 @@
       fontFamily: 'fontFamily' in L ? L.fontFamily : d.fontFamily,
       fontWeight: 'fontWeight' in L ? L.fontWeight : d.fontWeight,
       lineHeight: 'lineHeight' in L ? L.lineHeight : d.lineHeight,
-      rotation: 'rotation' in L ? L.rotation : 0,
-      hidden: 'hidden' in L ? L.hidden : false,
+      rotation: common.rotation,
+      opacity: common.opacity,
+      hidden: common.hidden,
       stroke: L.stroke ? { enabled: L.stroke.enabled, color: L.stroke.color, width: L.stroke.width } : d.stroke,
       shadow: L.shadow ? { enabled: L.shadow.enabled, color: L.shadow.color, blur: L.shadow.blur, x: L.shadow.x, y: L.shadow.y } : d.shadow,
       box: L.box ? { enabled: L.box.enabled, color: L.box.color, opacity: L.box.opacity, padding: L.box.padding, radius: L.box.radius } : d.box

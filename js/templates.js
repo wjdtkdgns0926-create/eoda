@@ -39,7 +39,7 @@
 
     create: function (name, design) {
       const now = new Date().toISOString();
-      const t = E.normalizeTemplate(Object.assign({ id: E.uuid(), name: name, createdAt: now, updatedAt: now }, E.designOf(design)));
+      const t = E.normalizeTemplate(Object.assign({ id: E.uuid(), name: name, createdAt: now, updatedAt: now }, E.templateDesignOf(design)));
       const errs = E.validateTemplate(t);
       if (errs.length) throw new Error(errs[0]);
       persist(list.concat([t]));
