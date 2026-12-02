@@ -158,11 +158,13 @@
     return out;
   }
 
+  /* BrushMode 열거형은 번들에서 내보내지 않아 값을 직접 쓴다 (vision.d.ts: POSITIVE = 1, NEGATIVE = 2) */
+  const BRUSH = { POSITIVE: 1, NEGATIVE: 2 };
+
   function runSegment() {
-    const V = window.Vision;
     const strokes = [];
-    if (D.pos.length) strokes.push({ brushMode: V.BrushMode.POSITIVE, point: D.pos.slice(), isCompleted: true });
-    if (D.neg.length) strokes.push({ brushMode: V.BrushMode.NEGATIVE, point: D.neg.slice(), isCompleted: true });
+    if (D.pos.length) strokes.push({ brushMode: BRUSH.POSITIVE, point: D.pos.slice(), isCompleted: true });
+    if (D.neg.length) strokes.push({ brushMode: BRUSH.NEGATIVE, point: D.neg.slice(), isCompleted: true });
     if (!D.pos.length) { D.mask = null; return; }
     const m = segmenter.segment(strokes);
     let alpha;
