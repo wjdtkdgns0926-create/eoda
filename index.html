@@ -27,9 +27,26 @@
   </header>
 
   <main class="workspace">
+    <aside class="layers" aria-label="레이어">
+      <div class="layers-head">
+        <h2>레이어</h2>
+        <span class="muted small" id="layerCount"></span>
+      </div>
+      <div class="row">
+        <button type="button" id="btnAddText" class="primary">+ 문구</button>
+        <button type="button" id="btnDupLayer" title="선택한 레이어 복제">복제</button>
+        <button type="button" id="btnDelLayer" class="danger" title="선택한 레이어 삭제">삭제</button>
+      </div>
+      <ul class="layer-list" id="layerList" role="listbox" aria-label="레이어 목록 (위에 있을수록 앞)"></ul>
+      <p class="muted small hint">캔버스의 문구를 끌어서 옮기고, 방향키로 미세하게 움직여요 (Shift: 크게).</p>
+    </aside>
+
     <section class="stage" id="stage" aria-label="미리보기">
-      <div class="canvas-wrap" id="canvasWrap">
+      <div class="canvas-wrap" id="canvasWrap" tabindex="0" aria-label="미리보기 캔버스. 방향키로 선택한 문구를 움직일 수 있어요">
         <canvas id="canvas" width="1080" height="1350"></canvas>
+        <div class="guide v" id="guideV" hidden></div>
+        <div class="guide h" id="guideH" hidden></div>
+        <div class="sel-box" id="selBox" hidden></div>
         <div class="drop-hint" id="dropHint">
           <p>이미지를 여기에 끌어다 놓거나</p>
           <button type="button" class="primary" data-action="open-image">이미지 불러오기</button>
@@ -55,41 +72,110 @@
       </section>
 
       <section class="card">
-        <h2>문구</h2>
-        <label class="field">
-          <span>내용</span>
-          <textarea id="txtContent" rows="3" maxlength="2000" placeholder="문구를 입력하세요 (Enter로 줄바꿈)"></textarea>
-        </label>
-        <p class="status warn" id="textWarn" aria-live="polite"></p>
+        <h2>문구 <span class="muted small" id="selName"></span></h2>
+        <p class="status" id="noLayerHint"></p>
+        <fieldset id="textFields">
+          <label class="field">
+            <span>내용</span>
+            <textarea id="txtContent" rows="3" maxlength="2000" placeholder="문구를 입력하세요 (Enter로 줄바꿈)"></textarea>
+          </label>
+          <p class="status warn" id="textWarn" aria-live="polite"></p>
 
-        <label class="field">
-          <span>글자 크기 <output id="outSize"></output></span>
-          <input type="range" id="rngSize" min="1" max="40" step="0.5">
-        </label>
-        <label class="field inline">
-          <span>글자 색</span>
-          <input type="color" id="txtColor">
-        </label>
-        <label class="field">
-          <span>가로 위치 <output id="outX"></output></span>
-          <input type="range" id="rngX" min="0" max="100" step="0.5">
-        </label>
-        <label class="field">
-          <span>세로 위치 <output id="outY"></output></span>
-          <input type="range" id="rngY" min="0" max="100" step="0.5">
-        </label>
-        <label class="field">
-          <span>글상자 폭 <output id="outW"></output></span>
-          <input type="range" id="rngW" min="10" max="100" step="1">
-        </label>
-        <div class="field">
-          <span>정렬</span>
-          <div class="seg-row" role="radiogroup" aria-label="정렬">
-            <button type="button" class="seg small" data-align="left" role="radio">왼쪽</button>
-            <button type="button" class="seg small" data-align="center" role="radio">가운데</button>
-            <button type="button" class="seg small" data-align="right" role="radio">오른쪽</button>
+          <div class="grid2">
+            <label class="field">
+              <span>글자 크기 <output id="outSize"></output></span>
+              <input type="range" id="rngSize" min="1" max="40" step="0.5">
+            </label>
+            <label class="field">
+              <span>굵기</span>
+              <select id="selWeight">
+                <option value="400">보통</option>
+                <option value="600">약간 굵게</option>
+                <option value="800">굵게</option>
+                <option value="900">아주 굵게</option>
+              </select>
+            </label>
           </div>
-        </div>
+          <label class="field inline">
+            <span>글자 색</span>
+            <input type="color" id="txtColor">
+          </label>
+          <div class="grid2">
+            <label class="field">
+              <span>가로 위치 <output id="outX"></output></span>
+              <input type="range" id="rngX" min="0" max="100" step="0.5">
+            </label>
+            <label class="field">
+              <span>세로 위치 <output id="outY"></output></span>
+              <input type="range" id="rngY" min="0" max="100" step="0.5">
+            </label>
+            <label class="field">
+              <span>글상자 폭 <output id="outW"></output></span>
+              <input type="range" id="rngW" min="10" max="100" step="1">
+            </label>
+            <label class="field">
+              <span>줄간격 <output id="outLH"></output></span>
+              <input type="range" id="rngLH" min="0.9" max="2.2" step="0.05">
+            </label>
+          </div>
+          <div class="field">
+            <span>정렬</span>
+            <div class="seg-row" role="radiogroup" aria-label="정렬">
+              <button type="button" class="seg small" data-align="left" role="radio">왼쪽</button>
+              <button type="button" class="seg small" data-align="center" role="radio">가운데</button>
+              <button type="button" class="seg small" data-align="right" role="radio">오른쪽</button>
+            </div>
+          </div>
+
+          <div class="fx">
+            <div class="fx-head">
+              <label class="check"><input type="checkbox" id="chkStroke"> 외곽선</label>
+              <input type="color" id="strokeColor" aria-label="외곽선 색">
+            </div>
+            <label class="field">
+              <span>두께 <output id="outStroke"></output></span>
+              <input type="range" id="rngStroke" min="0.5" max="20" step="0.5">
+            </label>
+          </div>
+
+          <div class="fx">
+            <div class="fx-head">
+              <label class="check"><input type="checkbox" id="chkShadow"> 그림자</label>
+              <input type="color" id="shadowColor" aria-label="그림자 색">
+            </div>
+            <div class="grid2">
+              <label class="field">
+                <span>흐림 <output id="outBlur"></output></span>
+                <input type="range" id="rngBlur" min="0" max="60" step="1">
+              </label>
+              <label class="field">
+                <span>거리 <output id="outDist"></output></span>
+                <input type="range" id="rngDist" min="0" max="40" step="1">
+              </label>
+            </div>
+          </div>
+
+          <div class="fx">
+            <div class="fx-head">
+              <label class="check"><input type="checkbox" id="chkBox"> 글 배경 박스</label>
+              <input type="color" id="boxColor" aria-label="배경 박스 색">
+            </div>
+            <div class="grid2">
+              <label class="field">
+                <span>투명도 <output id="outBoxOp"></output></span>
+                <input type="range" id="rngBoxOp" min="5" max="100" step="5">
+              </label>
+              <label class="field">
+                <span>여백 <output id="outBoxPad"></output></span>
+                <input type="range" id="rngBoxPad" min="0" max="80" step="2">
+              </label>
+              <label class="field">
+                <span>모서리 <output id="outBoxRad"></output></span>
+                <input type="range" id="rngBoxRad" min="0" max="80" step="2">
+              </label>
+            </div>
+          </div>
+        </fieldset>
       </section>
 
       <section class="card">

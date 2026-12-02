@@ -56,6 +56,7 @@
     const bool = (v) => typeof v === 'boolean';
     checkOptObj(L, 'stroke', p, errs, { enabled: bool, color: color, width: (v) => num(v, 0, 0.05) });
     checkOptObj(L, 'shadow', p, errs, { enabled: bool, color: color, blur: (v) => num(v, 0, 0.1), x: (v) => num(v, -0.1, 0.1), y: (v) => num(v, -0.1, 0.1) });
+    checkOptObj(L, 'box', p, errs, { enabled: bool, color: color, opacity: (v) => num(v, 0, 1), padding: (v) => num(v, 0, 0.1), radius: (v) => num(v, 0, 0.1) });
   }
 
   function validateTemplate(t, p, errs) {
@@ -120,7 +121,8 @@
       rotation: 'rotation' in L ? L.rotation : 0,
       hidden: 'hidden' in L ? L.hidden : false,
       stroke: L.stroke ? { enabled: L.stroke.enabled, color: L.stroke.color, width: L.stroke.width } : d.stroke,
-      shadow: L.shadow ? { enabled: L.shadow.enabled, color: L.shadow.color, blur: L.shadow.blur, x: L.shadow.x, y: L.shadow.y } : d.shadow
+      shadow: L.shadow ? { enabled: L.shadow.enabled, color: L.shadow.color, blur: L.shadow.blur, x: L.shadow.x, y: L.shadow.y } : d.shadow,
+      box: L.box ? { enabled: L.box.enabled, color: L.box.color, opacity: L.box.opacity, padding: L.box.padding, radius: L.box.radius } : d.box
     };
     return out;
   };

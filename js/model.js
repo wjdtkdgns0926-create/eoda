@@ -13,6 +13,16 @@
   };
 
   E.ALIGNS = ['left', 'center', 'right'];
+  E.WEIGHTS = [400, 600, 800, 900];
+  E.MAX_LAYERS = 30;
+
+  /* 레이어 목록에 보일 짧은 이름 */
+  E.layerLabel = function (L) {
+    const first = (L.content || '').split('\n').find((l) => l.trim() !== '');
+    if (!first) return '(빈 문구)';
+    const g = E.graphemes(first.trim());
+    return g.length > 16 ? g.slice(0, 16).join('') + '…' : g.join('');
+  };
 
   E.createTextLayer = function (over) {
     return Object.assign({
@@ -31,6 +41,7 @@
       rotation: 0,
       stroke: { enabled: false, color: '#000000', width: 0.006 },
       shadow: { enabled: true, color: '#000000', blur: 0.012, x: 0, y: 0.003 },
+      box: { enabled: false, color: '#000000', opacity: 0.55, padding: 0.022, radius: 0.012 },
       hidden: false
     }, over || {});
   };

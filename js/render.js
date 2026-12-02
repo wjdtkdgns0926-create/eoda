@@ -32,10 +32,26 @@
     for (const ln of lines) widest = Math.max(widest, ctx.measureText(ln).width);
     const isEmpty = L.content.trim() === '';
 
+    // 글 배경 박스: 실제 글자 폭에 맞춰 정렬 방향을 따라간다
+    const bx = L.box && L.box.enabled && !isEmpty ? L.box : null;
+    const pad = bx ? bx.padding * W : 0;
+    const textLeft = L.align === 'left' ? -boxW / 2 : (L.align === 'right' ? boxW / 2 - widest : -widest / 2);
+    const boxRect = bx ? { x: textLeft - pad, y: -totalH / 2 - pad, w: widest + pad * 2, h: totalH + pad * 2 } : null;
+
     if (!isEmpty && !L.hidden) {
       ctx.save();
       ctx.translate(cx, cy);
       if (L.rotation) ctx.rotate(L.rotation * Math.PI / 180);
+
+      if (boxRect) {
+        ctx.save();
+        ctx.globalAlpha = bx.opacity;
+        ctx.fillStyle = bx.color;
+        roundRect(ctx, boxRect.x, boxRect.y, boxRect.w, boxRect.h, Math.min(bx.radius * W, boxRect.h / 2, boxRect.w / 2));
+        ctx.fill();
+        ctx.restore();
+      }
+
       ctx.textAlign = L.align;
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
@@ -66,9 +82,29 @@
       ctx.restore();
     }
 
-    const bounds = { left: cx - boxW / 2, right: cx + boxW / 2, top: cy - totalH / 2, bottom: cy + totalH / 2 };
-    const overflow = !isEmpty && (widest > boxW + 0.5 || bounds.top < 0 || bounds.bottom > H || bounds.left < 0 || bounds.right > W);
+    // bounds: 글상자(+배경 박스) 영역. 선택 테두리·끌기 판정에 쓴다
+    const left = Math.min(-boxW / 2, boxRect ? boxRect.x : Infinity);
+    const right = Math.max(boxW / 2, boxRect ? boxRect.x + boxRect.w : -Infinity);
+    const half = totalH / 2 + pad;
+    const bounds = { left: cx + left, right: cx + right, top: cy - half, bottom: cy + half };
+    const textB = { left: cx - boxW / 2, right: cx + boxW / 2, top: cy - totalH / 2, bottom: cy + totalH / 2 };
+    const overflow = !isEmpty && (widest > boxW + 0.5 || textB.top < 0 || textB.bottom > H || textB.left < 0 || textB.right > W);
     return { id: L.id, lines: lines, lineCount: lines.length, bounds: bounds, overflow: overflow, empty: isEmpty };
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    r = Math.max(0, r);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y + h - r, r);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
+    ctx.closePath();
   }
 
   /* state = { design, image } → 레이어별 배치 결과 목록 */

@@ -4,6 +4,8 @@
 
   const $ = (id) => document.getElementById(id);
   const canvas = $('canvas');
+  const wrap = $('canvasWrap');
+  const PX = 1080; // 화면 표시용 기준 폭(px). 모든 출력 비율의 가로 폭과 같다
 
   const S = {
     design: E.createDesign(),
@@ -22,25 +24,35 @@
     S.lastInfo = E.render(canvas, S);
     updateWarnings();
     updateMeta();
+    updateSelectionBox();
   }
   function scheduleRender() {
     if (!rafId) rafId = requestAnimationFrame(renderNow);
   }
   E.renderNow = renderNow;
 
+  /* ---------- 선택 ---------- */
   function selected() {
-    let L = S.design.layers.find((l) => l.id === S.selectedId);
-    if (!L) {
-      L = S.design.layers.find((l) => l.type === 'text');
-      if (!L) { L = E.createTextLayer({ content: '' }); S.design.layers.push(L); }
-      S.selectedId = L.id;
-    }
-    return L;
+    const L = S.design.layers.find((l) => l.id === S.selectedId);
+    if (L) return L;
+    const first = S.design.layers[S.design.layers.length - 1] || null; // 가장 앞 레이어
+    S.selectedId = first ? first.id : null;
+    return first;
   }
+
+  function select(id) {
+    S.selectedId = id;
+    syncControls();
+    renderLayerList();
+    updateWarnings();
+    updateSelectionBox();
+  }
+
+  function infoOf(id) { return S.lastInfo.find((i) => i.id === id); }
 
   function updateWarnings() {
     const L = selected();
-    const info = S.lastInfo.find((i) => i.id === L.id);
+    const info = L && infoOf(L.id);
     if (!info) return E.setStatus('textWarn', '');
     if (info.empty) E.setStatus('textWarn', '문구가 비어 있어요. 이미지에는 글자가 그려지지 않아요.', 'warn');
     else if (info.overflow) E.setStatus('textWarn', '문구가 글상자나 이미지 밖으로 넘쳐요(' + info.lineCount + '줄). 글자 크기·위치·폭을 조정하세요.', 'warn');
@@ -55,31 +67,157 @@
     $('dropHint').hidden = !!S.image;
   }
 
+  /* 캔버스 위 점선 테두리(DOM). 캔버스에 그리지 않으므로 저장 파일에는 남지 않는다 */
+  function updateSelectionBox() {
+    const box = $('selBox');
+    const L = selected();
+    const info = L && infoOf(L.id);
+    if (!info || L.hidden) { box.hidden = true; return; }
+    const k = canvas.clientWidth / canvas.width;
+    const b = info.bounds;
+    const m = 4;
+    box.style.left = (b.left * k - m) + 'px';
+    box.style.top = (b.top * k - m) + 'px';
+    box.style.width = ((b.right - b.left) * k + m * 2) + 'px';
+    box.style.height = ((b.bottom - b.top) * k + m * 2) + 'px';
+    box.hidden = false;
+  }
+
+  /* ---------- 레이어 목록 ---------- */
+  function renderLayerList() {
+    const ul = $('layerList');
+    ul.textContent = '';
+    const layers = S.design.layers;
+    const cur = selected();
+    for (let i = layers.length - 1; i >= 0; i--) {
+      const L = layers[i];
+      const li = document.createElement('li');
+      li.className = 'layer-item';
+      li.dataset.id = L.id;
+      li.tabIndex = 0;
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', String(!!cur && cur.id === L.id));
+      const kind = document.createElement('span');
+      kind.className = 'kind';
+      kind.textContent = 'T';
+      const label = document.createElement('span');
+      const text = E.layerLabel(L);
+      label.className = 'label' + (L.content.trim() === '' ? ' empty' : '');
+      label.textContent = text;
+      li.append(kind, label);
+      li.addEventListener('click', () => select(L.id));
+      li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(L.id); } });
+      ul.appendChild(li);
+    }
+    if (!layers.length) {
+      const li = document.createElement('li');
+      li.className = 'tpl-empty';
+      li.textContent = '레이어가 없어요. "+ 문구"로 추가하세요.';
+      ul.appendChild(li);
+    }
+    $('layerCount').textContent = layers.length + ' / ' + E.MAX_LAYERS;
+    $('btnAddText').disabled = layers.length >= E.MAX_LAYERS;
+    $('btnDupLayer').disabled = !cur || layers.length >= E.MAX_LAYERS;
+    $('btnDelLayer').disabled = !cur;
+  }
+
+  function addText() {
+    if (S.design.layers.length >= E.MAX_LAYERS) return E.toast('레이어는 최대 ' + E.MAX_LAYERS + '개까지예요.', 'warn');
+    const n = S.design.layers.filter((l) => l.type === 'text').length;
+    const L = E.createTextLayer({ content: '새 문구 ' + (n + 1), y: E.clamp(0.5 + (n % 5) * 0.06 - 0.12, 0.08, 0.92), fontSize: 0.06 });
+    S.design.layers.push(L);
+    select(L.id);
+    renderNow();
+    $('txtContent').focus();
+    $('txtContent').select();
+  }
+
+  function duplicateLayer() {
+    const L = selected();
+    if (!L || S.design.layers.length >= E.MAX_LAYERS) return;
+    const copy = E.clone(L);
+    copy.id = E.uuid();
+    copy.y = E.clamp(L.y + 0.05, 0, 1);
+    const idx = S.design.layers.findIndex((l) => l.id === L.id);
+    S.design.layers.splice(idx + 1, 0, copy);
+    select(copy.id);
+    renderNow();
+  }
+
+  function deleteLayer() {
+    const L = selected();
+    if (!L) return;
+    const idx = S.design.layers.findIndex((l) => l.id === L.id);
+    S.design.layers.splice(idx, 1);
+    const next = S.design.layers[Math.min(idx, S.design.layers.length - 1)];
+    S.selectedId = next ? next.id : null;
+    select(S.selectedId);
+    renderNow();
+    E.toast('레이어를 삭제했어요: ' + E.layerLabel(L), 'ok');
+  }
+
   /* ---------- 컨트롤 ↔ 상태 ---------- */
   function pct(v) { return (Math.round(v * 1000) / 10) + '%'; }
+  function px(v) { return (Math.round(v * PX * 10) / 10) + 'px'; }
+  function setVal(id, v) { const el = $(id); if (document.activeElement !== el || el.type !== 'range') el.value = v; }
 
   function syncControls() {
-    const L = selected();
     document.querySelectorAll('[data-ratio]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.ratio === S.design.ratio)));
-    document.querySelectorAll('[data-align]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.align === L.align)));
     $('bgColor').value = S.design.background;
+
+    const L = selected();
+    $('textFields').disabled = !L;
+    $('noLayerHint').textContent = L ? '' : '편집할 문구가 없어요. 왼쪽에서 "+ 문구"를 눌러 추가하세요.';
+    $('noLayerHint').className = 'status' + (L ? '' : ' warn');
+    $('selName').textContent = L ? '· ' + E.layerLabel(L) : '';
+    if (!L) return;
+
+    document.querySelectorAll('[data-align]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.align === L.align)));
     if ($('txtContent').value !== L.content) $('txtContent').value = L.content;
     $('txtColor').value = L.color;
-    $('rngSize').value = (L.fontSize * 100).toFixed(1);
-    $('rngX').value = (L.x * 100).toFixed(1);
-    $('rngY').value = (L.y * 100).toFixed(1);
-    $('rngW').value = Math.round(L.width * 100);
-    $('outSize').textContent = Math.round(L.fontSize * 1080) + 'px';
+    $('selWeight').value = String(E.WEIGHTS.reduce((a, w) => (Math.abs(w - L.fontWeight) < Math.abs(a - L.fontWeight) ? w : a), 800));
+    setVal('rngSize', (L.fontSize * 100).toFixed(1));
+    setVal('rngX', (L.x * 100).toFixed(1));
+    setVal('rngY', (L.y * 100).toFixed(1));
+    setVal('rngW', Math.round(L.width * 100));
+    setVal('rngLH', L.lineHeight);
+    $('outSize').textContent = Math.round(L.fontSize * PX) + 'px';
     $('outX').textContent = pct(L.x);
     $('outY').textContent = pct(L.y);
     $('outW').textContent = pct(L.width);
+    $('outLH').textContent = (+L.lineHeight).toFixed(2);
+
+    $('chkStroke').checked = L.stroke.enabled;
+    $('strokeColor').value = L.stroke.color;
+    setVal('rngStroke', +(L.stroke.width * PX).toFixed(1));
+    $('outStroke').textContent = px(L.stroke.width);
+
+    $('chkShadow').checked = L.shadow.enabled;
+    $('shadowColor').value = L.shadow.color;
+    setVal('rngBlur', Math.round(L.shadow.blur * PX));
+    setVal('rngDist', Math.round(Math.hypot(L.shadow.x, L.shadow.y) * PX));
+    $('outBlur').textContent = px(L.shadow.blur);
+    $('outDist').textContent = px(Math.hypot(L.shadow.x, L.shadow.y));
+
+    $('chkBox').checked = L.box.enabled;
+    $('boxColor').value = L.box.color;
+    setVal('rngBoxOp', Math.round(L.box.opacity * 100));
+    setVal('rngBoxPad', Math.round(L.box.padding * PX));
+    setVal('rngBoxRad', Math.round(L.box.radius * PX));
+    $('outBoxOp').textContent = Math.round(L.box.opacity * 100) + '%';
+    $('outBoxPad').textContent = px(L.box.padding);
+    $('outBoxRad').textContent = px(L.box.radius);
   }
 
   function edit(fn) {
-    fn(selected());
+    const L = selected();
+    if (!L) return;
+    fn(L);
     syncControls();
     scheduleRender();
   }
+
+  function bindRange(id, fn) { $(id).addEventListener('input', (e) => edit((L) => fn(L, +e.target.value))); }
 
   function bindControls() {
     document.querySelectorAll('[data-ratio]').forEach((b) => b.addEventListener('click', () => {
@@ -89,12 +227,141 @@
     document.querySelectorAll('[data-align]').forEach((b) => b.addEventListener('click', () => edit((L) => { L.align = b.dataset.align; })));
 
     $('bgColor').addEventListener('input', (e) => { S.design.background = e.target.value; scheduleRender(); });
-    $('txtContent').addEventListener('input', (e) => edit((L) => { L.content = e.target.value.slice(0, E.SCHEMA_LIMITS.content); }));
+    $('txtContent').addEventListener('input', (e) => {
+      edit((L) => { L.content = e.target.value.slice(0, E.SCHEMA_LIMITS.content); });
+      renderLayerList();
+    });
     $('txtColor').addEventListener('input', (e) => edit((L) => { L.color = e.target.value; }));
-    $('rngSize').addEventListener('input', (e) => edit((L) => { L.fontSize = E.clamp(+e.target.value / 100, 0.01, 0.4); }));
-    $('rngX').addEventListener('input', (e) => edit((L) => { L.x = E.clamp(+e.target.value / 100, 0, 1); }));
-    $('rngY').addEventListener('input', (e) => edit((L) => { L.y = E.clamp(+e.target.value / 100, 0, 1); }));
-    $('rngW').addEventListener('input', (e) => edit((L) => { L.width = E.clamp(+e.target.value / 100, 0.05, 1); }));
+    $('selWeight').addEventListener('change', (e) => edit((L) => { L.fontWeight = +e.target.value; }));
+    bindRange('rngSize', (L, v) => { L.fontSize = E.clamp(v / 100, 0.01, 0.4); });
+    bindRange('rngX', (L, v) => { L.x = E.clamp(v / 100, 0, 1); });
+    bindRange('rngY', (L, v) => { L.y = E.clamp(v / 100, 0, 1); });
+    bindRange('rngW', (L, v) => { L.width = E.clamp(v / 100, 0.05, 1); });
+    bindRange('rngLH', (L, v) => { L.lineHeight = E.clamp(v, 0.8, 3); });
+
+    $('chkStroke').addEventListener('change', (e) => edit((L) => { L.stroke.enabled = e.target.checked; }));
+    $('strokeColor').addEventListener('input', (e) => edit((L) => { L.stroke.color = e.target.value; L.stroke.enabled = true; }));
+    bindRange('rngStroke', (L, v) => { L.stroke.width = E.clamp(v / PX, 0, 0.05); L.stroke.enabled = true; });
+
+    $('chkShadow').addEventListener('change', (e) => edit((L) => { L.shadow.enabled = e.target.checked; }));
+    $('shadowColor').addEventListener('input', (e) => edit((L) => { L.shadow.color = e.target.value; L.shadow.enabled = true; }));
+    bindRange('rngBlur', (L, v) => { L.shadow.blur = E.clamp(v / PX, 0, 0.1); L.shadow.enabled = true; });
+    bindRange('rngDist', (L, v) => { L.shadow.x = 0; L.shadow.y = E.clamp(v / PX, 0, 0.1); L.shadow.enabled = true; });
+
+    $('chkBox').addEventListener('change', (e) => edit((L) => { L.box.enabled = e.target.checked; }));
+    $('boxColor').addEventListener('input', (e) => edit((L) => { L.box.color = e.target.value; L.box.enabled = true; }));
+    bindRange('rngBoxOp', (L, v) => { L.box.opacity = E.clamp(v / 100, 0, 1); L.box.enabled = true; });
+    bindRange('rngBoxPad', (L, v) => { L.box.padding = E.clamp(v / PX, 0, 0.1); L.box.enabled = true; });
+    bindRange('rngBoxRad', (L, v) => { L.box.radius = E.clamp(v / PX, 0, 0.1); L.box.enabled = true; });
+
+    $('btnAddText').addEventListener('click', addText);
+    $('btnDupLayer').addEventListener('click', duplicateLayer);
+    $('btnDelLayer').addEventListener('click', deleteLayer);
+  }
+
+  /* ---------- 캔버스에서 끌어 옮기기 ---------- */
+  const SNAP = 0.012;
+  let drag = null;
+
+  function canvasPoint(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * canvas.width, y: (e.clientY - r.top) / r.height * canvas.height };
+  }
+
+  function hitTest(p) {
+    const tol = 10;
+    const layers = S.design.layers;
+    for (let i = layers.length - 1; i >= 0; i--) {
+      const L = layers[i];
+      if (L.hidden) continue;
+      const info = infoOf(L.id);
+      if (!info) continue;
+      const b = info.bounds;
+      if (p.x >= b.left - tol && p.x <= b.right + tol && p.y >= b.top - tol && p.y <= b.bottom + tol) return L;
+    }
+    return null;
+  }
+
+  function showGuides(v, h) {
+    $('guideV').hidden = !v;
+    $('guideH').hidden = !h;
+    if (v || h) {
+      const k = canvas.clientWidth / canvas.width;
+      $('guideV').style.left = (canvas.width / 2 * k) + 'px';
+      $('guideH').style.top = (canvas.height / 2 * k) + 'px';
+      $('guideV').style.height = canvas.clientHeight + 'px';
+      $('guideH').style.width = canvas.clientWidth + 'px';
+    }
+  }
+
+  function bindDrag() {
+    wrap.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      const p = canvasPoint(e);
+      const L = hitTest(p);
+      wrap.focus({ preventScroll: true });
+      if (!L) return;
+      if (L.id !== S.selectedId) select(L.id);
+      drag = { id: L.id, p0: p, x0: L.x, y0: L.y, moved: false };
+      wrap.setPointerCapture(e.pointerId);
+      wrap.classList.add('dragging-layer');
+      e.preventDefault();
+    });
+    wrap.addEventListener('pointermove', (e) => {
+      const p = canvasPoint(e);
+      if (!drag) {
+        wrap.classList.toggle('can-drag', !!hitTest(p));
+        return;
+      }
+      const L = S.design.layers.find((l) => l.id === drag.id);
+      if (!L) return;
+      let nx = drag.x0 + (p.x - drag.p0.x) / canvas.width;
+      let ny = drag.y0 + (p.y - drag.p0.y) / canvas.height;
+      const sv = Math.abs(nx - 0.5) < SNAP && !e.altKey;
+      const sh = Math.abs(ny - 0.5) < SNAP && !e.altKey;
+      if (sv) nx = 0.5;
+      if (sh) ny = 0.5;
+      L.x = E.clamp(nx, 0, 1);
+      L.y = E.clamp(ny, 0, 1);
+      drag.moved = true;
+      showGuides(sv, sh);
+      syncControls();
+      scheduleRender();
+    });
+    const end = () => {
+      if (!drag) return;
+      drag = null;
+      wrap.classList.remove('dragging-layer');
+      showGuides(false, false);
+    };
+    wrap.addEventListener('pointerup', end);
+    wrap.addEventListener('pointercancel', end);
+    window.addEventListener('resize', updateSelectionBox);
+  }
+
+  /* ---------- 키보드 ---------- */
+  function isTyping(el) {
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable ||
+      (tag === 'INPUT' && !['button', 'checkbox', 'radio', 'color', 'file'].includes(el.type));
+  }
+
+  function bindKeys() {
+    const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    document.addEventListener('keydown', (e) => {
+      if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      const d = dirs[e.key];
+      if (!d) return;
+      const L = selected();
+      if (!L) return;
+      e.preventDefault();
+      const step = e.shiftKey ? 0.05 : 0.005;
+      edit((l) => {
+        l.x = E.clamp(+(l.x + d[0] * step).toFixed(4), 0, 1);
+        l.y = E.clamp(+(l.y + d[1] * step).toFixed(4), 0, 1);
+      });
+    });
   }
 
   /* ---------- 이미지 ---------- */
@@ -253,10 +520,10 @@
     const t = E.Templates.get(id);
     if (!t) return E.toast('템플릿을 찾을 수 없어요.', 'err');
     S.design = E.designOf(t);
-    if (!S.design.layers.length) S.design.layers.push(E.createTextLayer({ content: '' }));
     S.selectedId = null;
     S.activeTplId = id;
     syncControls();
+    renderLayerList();
     renderNow();
     renderTplList();
     E.toast('불러왔어요: ' + t.name, 'ok');
@@ -335,10 +602,13 @@
     const r = E.Templates.load();
     if (!r.ok) E.toast(r.message, 'warn');
     bindControls();
+    bindDrag();
+    bindKeys();
     bindImage();
     bindTemplates();
     $('btnDownload').addEventListener('click', download);
     syncControls();
+    renderLayerList();
     renderTplList();
     renderNow();
     // 글꼴이 준비되면 다시 그려서 대체 글꼴로 그려진 첫 화면을 바로잡는다
