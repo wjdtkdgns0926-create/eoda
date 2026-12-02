@@ -160,7 +160,7 @@
     const left = Math.min(-boxW / 2, boxRect ? boxRect.x : Infinity);
     const right = Math.max(boxW / 2, boxRect ? boxRect.x + boxRect.w : -Infinity);
     const half = totalH / 2 + pad;
-    const info = makeInfo(L, cx, cy, { l: left, r: right, t: -half, b: half }, W, H, { lines: lines, lineCount: lines.length, empty: isEmpty });
+    const info = makeInfo(L, cx, cy, { l: left, r: right, t: -half, b: half }, W, H, { lines: lines, lineCount: lines.length, empty: isEmpty, widest: widest, boxWidth: boxW });
     // 넘침: 글자가 글상자보다 넓거나, 글상자가 화면 밖으로 나갈 때
     const textInfo = makeInfo(L, cx, cy, { l: -boxW / 2, r: boxW / 2, t: -totalH / 2, b: totalH / 2 }, W, H);
     info.overflow = !isEmpty && (widest > boxW + 0.5 || textInfo.overflow);

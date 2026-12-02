@@ -15,6 +15,16 @@
     return Array.from(s);
   };
 
+  /* 최대 max(UTF-16 길이)까지, 이모지·결합 문자를 쪼개지 않고 자른다. cut: 잘린 글자(그래핌) 수 */
+  E.limitText = function (s, max) {
+    s = String(s);
+    if (s.length <= max) return { text: s, cut: 0 };
+    const g = E.graphemes(s);
+    let len = 0, i = 0;
+    while (i < g.length && len + g[i].length <= max) { len += g[i].length; i++; }
+    return { text: g.slice(0, i).join(''), cut: g.length - i };
+  };
+
   E.wrapText = function (ctx, text, maxWidth) {
     const lines = [];
     const paras = String(text).replace(/\r\n?/g, '\n').split('\n');

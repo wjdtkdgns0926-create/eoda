@@ -97,6 +97,19 @@
 파일로 열 때는 브라우저가 글꼴 파일 요청을 막기 때문에, 같은 글꼴을 담은 `js/font-embed-*.js`를 대신 읽습니다.
 글꼴 파일을 바꿨다면 `python3 tools/build_font_embed.py`로 다시 생성하세요.
 
+## 확인 방법 (3단계)
+
+1. https://wjdtkdgns0926-create.github.io/eoda/ 를 새 시크릿 창에서 엽니다. 로그인 없이 바로 편집기가 보입니다.
+2. "이미지 불러오기"로 PNG나 JPEG를 열고, 오른쪽 "문구"에서 내용 · 크기 · 색을 바꿉니다. 바뀐 내용이 미리보기에 바로 보입니다.
+3. 위쪽에서 비율(1:1 · 4:5 · 9:16)을 고르고 "다운로드"를 누릅니다. 미리보기와 같은 배치의 1080px 폭 PNG가 저장됩니다.
+
+안 될 때: GIF · WebP 같은 파일은 "PNG 또는 JPEG만 지원해요" 이유와 함께 거부되고 하던 작업은 그대로 남습니다. 잘못된 템플릿 JSON은 "가져오기 거부"와 함께 기존 템플릿이 그대로 유지됩니다.
+
+## 검사 기록
+
+- 극단 입력 12건 검사표 (수정 전 FAIL → 수정 후 PASS 포함): [`docs/extreme-inputs.md`](docs/extreme-inputs.md)
+- 완성 이미지 3장과 사용 권한 기록: [`samples/finished/CREDITS.md`](samples/finished/CREDITS.md)
+
 ## 검사용 샘플
 
 `samples/` 폴더:

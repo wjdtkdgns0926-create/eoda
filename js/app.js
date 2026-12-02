@@ -470,7 +470,19 @@
 
     $('bgColor').addEventListener('input', (e) => { S.design.background = e.target.value; scheduleRender(); });
     $('txtContent').addEventListener('input', (e) => {
-      edit((L) => { L.content = e.target.value.slice(0, E.SCHEMA_LIMITS.content); }, 'text');
+      // 2,000자를 넘으면 글자(그래핌) 경계에서 자르고, 잘린 사실을 화면에 남긴다 (조용히 사라지지 않게)
+      const t = E.limitText(e.target.value, E.SCHEMA_LIMITS.content);
+      if (t.cut) {
+        const pos = e.target.selectionStart;
+        e.target.value = t.text;
+        e.target.setSelectionRange(Math.min(pos, t.text.length), Math.min(pos, t.text.length));
+        const msg = '문구는 2,000자까지 넣을 수 있어 뒷부분 ' + t.cut.toLocaleString('ko-KR') + '자를 잘랐어요.';
+        E.setStatus('textLimit', msg, 'warn');
+        E.toast(msg, 'warn');
+      } else if (t.text.length < E.SCHEMA_LIMITS.content) {
+        E.setStatus('textLimit', '');
+      }
+      edit((L) => { L.content = t.text; }, 'text');
       renderLayerList();
     });
     $('txtColor').addEventListener('input', (e) => edit((L) => { L.color = e.target.value; }, 'text'));
