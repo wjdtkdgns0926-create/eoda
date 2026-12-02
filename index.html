@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>얹다 — 사진 위에 글을 얹는 카드 메이커</title>
+  <meta name="description" content="이미지와 문구를 조합해 밈·카드·SNS 게시용 이미지를 만드는 브라우저 편집기">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">얹</span><span class="brand-name">얹다</span><span class="brand-sub">사진 위에 글을 얹는 카드 메이커</span></div>
+
+    <div class="ratio-group" role="radiogroup" aria-label="출력 비율">
+      <button type="button" class="seg" data-ratio="1:1" role="radio">1:1<small>정사각</small></button>
+      <button type="button" class="seg" data-ratio="4:5" role="radio">4:5<small>피드</small></button>
+      <button type="button" class="seg" data-ratio="9:16" role="radio">9:16<small>스토리</small></button>
+    </div>
+
+    <div class="download">
+      <select id="fmt" aria-label="저장 형식">
+        <option value="png">PNG</option>
+        <option value="jpeg">JPEG</option>
+      </select>
+      <button type="button" id="btnDownload" class="primary">다운로드</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="stage" id="stage" aria-label="미리보기">
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="canvas" width="1080" height="1350"></canvas>
+        <div class="drop-hint" id="dropHint">
+          <p>이미지를 여기에 끌어다 놓거나</p>
+          <button type="button" class="primary" data-action="open-image">이미지 불러오기</button>
+          <p class="muted">PNG · JPEG</p>
+        </div>
+      </div>
+      <p class="stage-meta" id="stageMeta"></p>
+    </section>
+
+    <aside class="panel" aria-label="편집 도구">
+      <section class="card">
+        <h2>이미지</h2>
+        <div class="row">
+          <button type="button" id="btnOpenImage" data-action="open-image">이미지 불러오기</button>
+          <button type="button" id="btnClearImage" class="ghost">이미지 빼기</button>
+        </div>
+        <input type="file" id="fileImage" accept="image/png,image/jpeg,.png,.jpg,.jpeg" hidden>
+        <p class="status" id="imageStatus" aria-live="polite"></p>
+        <label class="field inline">
+          <span>배경색</span>
+          <input type="color" id="bgColor" value="#1c1c1f">
+        </label>
+      </section>
+
+      <section class="card">
+        <h2>문구</h2>
+        <label class="field">
+          <span>내용</span>
+          <textarea id="txtContent" rows="3" maxlength="2000" placeholder="문구를 입력하세요 (Enter로 줄바꿈)"></textarea>
+        </label>
+        <p class="status warn" id="textWarn" aria-live="polite"></p>
+
+        <label class="field">
+          <span>글자 크기 <output id="outSize"></output></span>
+          <input type="range" id="rngSize" min="1" max="40" step="0.5">
+        </label>
+        <label class="field inline">
+          <span>글자 색</span>
+          <input type="color" id="txtColor">
+        </label>
+        <label class="field">
+          <span>가로 위치 <output id="outX"></output></span>
+          <input type="range" id="rngX" min="0" max="100" step="0.5">
+        </label>
+        <label class="field">
+          <span>세로 위치 <output id="outY"></output></span>
+          <input type="range" id="rngY" min="0" max="100" step="0.5">
+        </label>
+        <label class="field">
+          <span>글상자 폭 <output id="outW"></output></span>
+          <input type="range" id="rngW" min="10" max="100" step="1">
+        </label>
+        <div class="field">
+          <span>정렬</span>
+          <div class="seg-row" role="radiogroup" aria-label="정렬">
+            <button type="button" class="seg small" data-align="left" role="radio">왼쪽</button>
+            <button type="button" class="seg small" data-align="center" role="radio">가운데</button>
+            <button type="button" class="seg small" data-align="right" role="radio">오른쪽</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>템플릿</h2>
+        <p class="muted small">레이아웃과 스타일만 저장해요. 이미지는 저장하지 않아요.</p>
+        <div class="row">
+          <input type="text" id="tplName" maxlength="60" placeholder="템플릿 이름">
+          <button type="button" id="btnTplCreate">새로 저장</button>
+        </div>
+        <ul class="tpl-list" id="tplList" aria-live="polite"></ul>
+        <p class="muted small" id="tplCount"></p>
+        <div class="row">
+          <button type="button" id="btnExport" class="ghost">JSON 내보내기</button>
+          <button type="button" id="btnImport" class="ghost">JSON 가져오기</button>
+          <input type="file" id="fileJson" accept="application/json,.json" hidden>
+        </div>
+        <p class="status" id="ioStatus" aria-live="polite"></p>
+      </section>
+    </aside>
+  </main>
+
+  <div class="toasts" id="toasts" aria-live="assertive"></div>
+
+  <script src="js/util.js"></script>
+  <script src="js/fonts.js"></script>
+  <script src="js/model.js"></script>
+  <script src="js/textLayout.js"></script>
+  <script src="js/imageLoader.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/schema.js"></script>
+  <script src="js/templates.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
